@@ -1,8 +1,6 @@
 
-import os
 import streamlit as st
-from supabase import create_client, Client
-from streamlit_autorefresh import st_autorefresh
+from supabase import create_client
 from datetime import datetime, timezone
 
 # =====================================
@@ -15,11 +13,18 @@ st.set_page_config(
     layout="wide"
 )
 
-# AUTO REFRESH - every 30 seconds
-st_autorefresh(interval=30000, key="aviation_refresh")
+# =====================================
+# AUTO REFRESH
+# =====================================
+
+try:
+    from streamlit_autorefresh import st_autorefresh
+    st_autorefresh(interval=30000, key="aviation_refresh")
+except ImportError:
+    pass
 
 # =====================================
-# CUSTOM DESIGN
+# DESIGN
 # =====================================
 
 st.markdown("""
@@ -36,6 +41,7 @@ div.stButton > button {
     color: white;
     border-radius: 10px;
     border: none;
+    width: 100%;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -46,14 +52,24 @@ div.stButton > button {
 
 @st.cache_resource
 def connect_supabase():
-    url = os.getenv("SUPABASE_URL")
-    key = os.getenv("SUPABASE_KEY")
+    try:
+        url = st.secrets["SUPABASE_URL"]
+        key = st.secrets["SUPABASE_KEY"]
 
-    if url and key:
         return create_client(url, key)
-    return None
+
+    except Exception:
+        return None
+
 
 supabase = connect_supabase()
+
+# =====================================
+# SESSION
+# =====================================
+
+if "user" not in st.session_state:
+    st.session_state.user = None
 
 # =====================================
 # HEADER
@@ -61,7 +77,6 @@ supabase = connect_supabase()
 
 st.title("✈️ SmartAviatorAI V5.0")
 st.caption("AI-Powered Smart Aviation Assistant")
-
 st.divider()
 
 # =====================================
@@ -69,60 +84,146 @@ st.divider()
 # =====================================
 
 st.sidebar.title("✈️ SmartAviatorAI")
+
 page = st.sidebar.radio(
     "Navigation",
     ["Dashboard", "Account", "About"]
 )
 
 # =====================================
-# AUTHENTICATION
+# ACCOUNT / AUTHENTICATION
 # =====================================
-
-if "user" not in st.session_state:
-    st.session_state.user = None
 
 if page == "Account":
 
-    st.header("🔐 User Authentication")
+    st.header("🔐 SmartAviatorAI Account")
 
     if supabase is None:
-        st.warning("Supabase is not configured yet.")
+        st.error(
+            "Supabase connection failed. "
+            "Check your Streamlit Secrets."
+        )
+
     else:
-        email = st.text_input("Email")
-        password = st.text_input("Password", type="password")
 
-        col1, col2 = st.columns(2)
+        if st.session_state.user is None:
 
-        with col1:
-            if st.button("Sign In"):
-                try:
-                    result = supabase.auth.sign_in_with_password({
-                        "email": email,
-                        "password": password
-                    })
-                    st.session_state.user = result.user
-                    st.success("Login successful!")
-                except Exception as e:
-                    st.error(f"Login failed: {e}")
+            tab1, tab2 = st.tabs(["Login", "Register"])
 
-        with col2:
-            if st.button("Create Account"):
-                try:
-                    result = supabase.auth.sign_up({
-                        "email": email,
-                        "password": password
-                    })
-                    st.success("Account request submitted. Check your email.")
-                except Exception as e:
-                    st.error(f"Registration failed: {e}")
+            with tab1:
 
-        if st.session_state.user:
-            st.success("You are signed in.")
+                st.subheader("Welcome Back")
+
+                login_email = st.text_input(
+                    "Email Address",
+                    key="login_email"
+                )
+
+                login_password = st.text_input(
+                    "Password",
+                    type="password",
+                    key="login_password"
+                )
+
+                if st.button("Sign In", key="login_button"):
+
+                    if not login_email or not login_password:
+                        st.warning("Enter email and password.")
+
+                    else:
+                        try:
+                            result = supabase.auth.sign_in_with_password({
+                                "email": login_email,
+                                "password": login_password
+                            })
+
+                            st.session_state.user = result.user
+
+                            st.success("Login successful!")
+                            st.rerun()
+
+                        except Exception:
+                            st.error(
+                                "Login failed. Check your email "
+                                "and password."
+                            )
+
+            with tab2:
+
+                st.subheader("Create New Account")
+
+                register_email = st.text_input(
+                    "Email Address",
+                    key="register_email"
+                )
+
+                register_password = st.text_input(
+                    "Create Password",
+                    type="password",
+                    key="register_password"
+                )
+
+                confirm_password = st.text_input(
+                    "Confirm Password",
+                    type="password",
+                    key="confirm_password"
+                )
+
+                if st.button("Create Account", key="register_button"):
+
+                    if not register_email or not register_password:
+                        st.warning("Fill in all required fields.")
+
+                    elif len(register_password) < 8:
+                        st.warning(
+                            "Password must contain at least 8 characters."
+                        )
+
+                    elif register_password != confirm_password:
+                        st.error("Passwords do not match.")
+
+                    else:
+                        try:
+                            result = supabase.auth.sign_up({
+                                "email": register_email,
+                                "password": register_password
+                            })
+
+                            if result.user:
+                                st.success(
+                                    "Registration successful! "
+                                    "Check your email for confirmation "
+                                    "if required."
+                                )
+                            else:
+                                st.info(
+                                    "Please check your email "
+                                    "to complete registration."
+                                )
+
+                        except Exception:
+                            st.error(
+                                "Registration failed. "
+                                "Check your email or try again."
+                            )
+
+        else:
+
+            st.success("You are signed in!")
+
+            st.write(
+                "Email: " + (st.session_state.user.email or "")
+            )
+
+            st.info("Welcome to your SmartAviatorAI account.")
 
             if st.button("Sign Out"):
-                supabase.auth.sign_out()
-                st.session_state.user = None
-                st.rerun()
+
+                try:
+                    supabase.auth.sign_out()
+                finally:
+                    st.session_state.user = None
+                    st.rerun()
 
 # =====================================
 # DASHBOARD
@@ -172,8 +273,12 @@ elif page == "About":
     SmartAviatorAI is an AI-powered aviation assistant.
 
     Core development modules:
+
     - Smart Aviation Dashboard
     - Supabase Authentication
+    - User Registration
+    - Secure Login
+    - User Account Management
     - Database Integration
     - Automatic Refresh
     - AI Aviation Intelligence
