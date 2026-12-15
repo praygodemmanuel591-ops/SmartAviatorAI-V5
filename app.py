@@ -3,24 +3,18 @@ import streamlit as st
 from supabase import create_client
 from datetime import datetime, timezone
 
-# =====================================
-# SMARTAVIATORAI V5.0
-# =====================================
-
 st.set_page_config(
     page_title="SmartAviatorAI V5.0",
     page_icon="✈️",
     layout="wide"
 )
 
-# AUTO REFRESH
 try:
     from streamlit_autorefresh import st_autorefresh
     st_autorefresh(interval=30000, key="aviation_refresh")
 except ImportError:
     pass
 
-# DESIGN
 st.markdown("""
 <style>
 .stApp {
@@ -40,47 +34,38 @@ div.stButton > button {
 </style>
 """, unsafe_allow_html=True)
 
-# =====================================
-# SUPABASE CONNECTION
-# =====================================
 
-@st.cache_resource
 def connect_supabase():
-    url = st.secrets.get("SUPABASE_URL")
-    key = st.secrets.get("SUPABASE_KEY")
+    url = str(st.secrets["SUPABASE_URL"]).strip().rstrip("/")
+    key = str(st.secrets["SUPABASE_KEY"]).strip()
 
-    if not url or not key:
-        raise ValueError(
-            "SUPABASE_URL or SUPABASE_KEY is missing."
-        )
+    # Ondoa njia zisizotakiwa kwenye Project URL
+    for suffix in ("/rest/v1", "/auth/v1"):
+        if url.endswith(suffix):
+            url = url[:-len(suffix)]
+
+    if not url.startswith("https://"):
+        raise ValueError("Supabase URL must start with https://")
 
     return create_client(url, key)
 
 
 try:
     supabase = connect_supabase()
+    connection_error = None
 except Exception as e:
     supabase = None
     connection_error = str(e)
-else:
-    connection_error = None
 
-# =====================================
-# SESSION
-# =====================================
 
 if "user" not in st.session_state:
     st.session_state.user = None
 
-# =====================================
-# HEADER
-# =====================================
 
 st.title("✈️ SmartAviatorAI V5.0")
 st.caption("AI-Powered Smart Aviation Assistant")
 st.divider()
 
-# SIDEBAR
 st.sidebar.title("✈️ SmartAviatorAI")
 
 page = st.sidebar.radio(
@@ -88,9 +73,6 @@ page = st.sidebar.radio(
     ["Dashboard", "Account", "About"]
 )
 
-# =====================================
-# ACCOUNT
-# =====================================
 
 if page == "Account":
 
@@ -104,32 +86,28 @@ if page == "Account":
 
         tab1, tab2 = st.tabs(["Login", "Register"])
 
-        # LOGIN
         with tab1:
-
             st.subheader("Welcome Back")
 
-            login_email = st.text_input(
+            email = st.text_input(
                 "Email Address",
                 key="login_email"
             )
 
-            login_password = st.text_input(
+            password = st.text_input(
                 "Password",
                 type="password",
                 key="login_password"
             )
 
             if st.button("Sign In"):
-
-                if not login_email or not login_password:
+                if not email or not password:
                     st.warning("Enter email and password.")
-
                 else:
                     try:
                         result = supabase.auth.sign_in_with_password({
-                            "email": login_email.strip(),
-                            "password": login_password
+                            "email": email.strip(),
+                            "password": password
                         })
 
                         st.session_state.user = result.user
@@ -140,17 +118,15 @@ if page == "Account":
                         st.error("Login failed.")
                         st.code(str(e))
 
-        # REGISTER
         with tab2:
-
             st.subheader("Create New Account")
 
-            register_email = st.text_input(
+            reg_email = st.text_input(
                 "Email Address",
                 key="register_email"
             )
 
-            register_password = st.text_input(
+            reg_password = st.text_input(
                 "Create Password",
                 type="password",
                 key="register_password"
@@ -164,45 +140,40 @@ if page == "Account":
 
             if st.button("Create Account"):
 
-                if not register_email or not register_password:
+                if not reg_email or not reg_password:
                     st.warning("Fill in all required fields.")
 
-                elif len(register_password) < 8:
+                elif len(reg_password) < 8:
                     st.warning("Password must have at least 8 characters.")
 
-                elif register_password != confirm_password:
+                elif reg_password != confirm_password:
                     st.error("Passwords do not match.")
 
                 else:
                     try:
                         result = supabase.auth.sign_up({
-                            "email": register_email.strip(),
-                            "password": register_password
+                            "email": reg_email.strip(),
+                            "password": reg_password
                         })
 
                         if result.user:
                             if result.session:
                                 st.session_state.user = result.user
-                                st.success(
-                                    "Account created and logged in!"
-                                )
+                                st.success("Account created successfully!")
                                 st.rerun()
                             else:
                                 st.success(
-                                    "Registration request submitted. "
+                                    "Registration submitted. "
                                     "Check your email for confirmation."
                                 )
                         else:
-                            st.warning(
-                                "No user returned. Please try again."
-                            )
+                            st.warning("Please try again.")
 
                     except Exception as e:
                         st.error("Registration failed. Actual error:")
                         st.code(str(e))
 
     else:
-
         st.success("You are signed in!")
 
         st.write(
@@ -212,18 +183,14 @@ if page == "Account":
         st.info("Welcome to your SmartAviatorAI account.")
 
         if st.button("Sign Out"):
-
             try:
                 supabase.auth.sign_out()
             except Exception as e:
-                st.error(f"Sign out error: {e}")
+                st.error(str(e))
             finally:
                 st.session_state.user = None
                 st.rerun()
 
-# =====================================
-# DASHBOARD
-# =====================================
 
 elif page == "Dashboard":
 
@@ -257,9 +224,6 @@ elif page == "Dashboard":
         "will be integrated in the next development stage."
     )
 
-# =====================================
-# ABOUT
-# =====================================
 
 elif page == "About":
 
@@ -269,7 +233,6 @@ elif page == "About":
     SmartAviatorAI is an AI-powered aviation assistant.
 
     Core development modules:
-
     - Smart Aviation Dashboard
     - Supabase Authentication
     - User Registration
